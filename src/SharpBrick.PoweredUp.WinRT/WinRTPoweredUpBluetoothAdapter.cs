@@ -1,6 +1,7 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
 using SharpBrick.PoweredUp.Bluetooth;
 using Windows.Devices.Bluetooth;
 using Windows.Devices.Bluetooth.Advertisement;
@@ -10,6 +11,17 @@ namespace SharpBrick.PoweredUp.WinRT;
 
 public class WinRTPoweredUpBluetoothAdapter : IPoweredUpBluetoothAdapter
 {
+    private readonly ILogger<WinRTPoweredUpBluetoothAdapter> _logger;
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="WinRTPoweredUpBluetoothAdapter"/> class.
+    /// </summary>
+    /// <param name="logger">The logger used to record advertisements that could not be handled.</param>
+    public WinRTPoweredUpBluetoothAdapter(ILogger<WinRTPoweredUpBluetoothAdapter> logger)
+    {
+        _logger = logger;
+    }
+
     public void Discover(Func<IPoweredUpBluetoothDeviceInfo, Task> discoveryHandler, CancellationToken cancellationToken = default)
     {
         var watcher = new BluetoothLEAdvertisementWatcher
@@ -41,9 +53,20 @@ public class WinRTPoweredUpBluetoothAdapter : IPoweredUpBluetoothAdapter
 
                 info.ManufacturerData = data;
 
-                using var device = BluetoothLEDevice.FromBluetoothAddressAsync(eventArgs.BluetoothAddress).AsTask().Result;
+                try
+                {
+                    // Block instead of await, so that two advertisements of a hub are not handled simultaneously.
+                    using var device = BluetoothLEDevice.FromBluetoothAddressAsync(eventArgs.BluetoothAddress).AsTask().GetAwaiter().GetResult();
 
-                info.Name = device.Name;
+                    info.Name = device.Name;
+                }
+                catch (Exception e)
+                {
+                    // Windows may fail to open the device. An unhandled exception would end the application here. The
+                    // hub is discovered with its next advertisement instead.
+                    _logger.LogWarning(e, "Unable to open the advertised Bluetooth device. The advertisement is ignored.");
+                    return;
+                }
             }
 
             info.MacAddressAsUInt64 = eventArgs.BluetoothAddress;

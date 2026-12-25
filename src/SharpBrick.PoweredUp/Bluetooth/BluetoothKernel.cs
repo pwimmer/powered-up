@@ -22,11 +22,24 @@ public class BluetoothKernel : IDisposable
 
     public bool IsConnected => _characteristic is not null;
 
+    /// <summary>
+    /// Connects to the device described by <see cref="BluetoothDeviceInfo"/>. If this fails, call
+    /// <see cref="DisconnectAsync"/> to release the device.
+    /// </summary>
+    /// <param name="onDisconnect">The function to call when the connection is lost.</param>
+    /// <returns>A task that represents the asynchronous operation.</returns>
+    /// <exception cref="BluetoothConnectionException">The device did not return the LEGO hub service or its
+    /// characteristic, for example because it is out of range or the Bluetooth adapter accepts no further
+    /// connections.</exception>
     public async Task ConnectAsync(Func<Task> onDisconnect)
     {
         _device = await _bluetoothAdapter.GetDeviceAsync(BluetoothDeviceInfo, onDisconnect);
-        _service = await _device.GetServiceAsync(new Guid(PoweredUpBluetoothConstants.LegoHubService));
-        _characteristic = await _service.GetCharacteristicAsync(new Guid(PoweredUpBluetoothConstants.LegoHubCharacteristic));
+        _service = await _device.GetServiceAsync(new Guid(PoweredUpBluetoothConstants.LegoHubService))
+            ?? throw new BluetoothConnectionException("The LEGO hub service is not available. The device may be " +
+                "switched off or out of range, or the Bluetooth adapter may not accept further connections.");
+        _characteristic = await _service.GetCharacteristicAsync(new Guid(PoweredUpBluetoothConstants.LegoHubCharacteristic))
+            ?? throw new BluetoothConnectionException("The LEGO hub characteristic is not available. The connection " +
+                "to the device may have been lost.");
 
         _logger?.LogDebug("Connected");
     }
