@@ -11,6 +11,11 @@ namespace SharpBrick.PoweredUp.WinRT;
 
 public class WinRTPoweredUpBluetoothAdapter : IPoweredUpBluetoothAdapter
 {
+    /// <summary>
+    /// The signal strength in dBm with which Windows reports that a device is out of range.
+    /// </summary>
+    private const short OutOfRangeSignalStrength = -127;
+
     private readonly ILogger<WinRTPoweredUpBluetoothAdapter> _logger;
 
     /// <summary>
@@ -43,6 +48,13 @@ public class WinRTPoweredUpBluetoothAdapter : IPoweredUpBluetoothAdapter
 
         async void ReceivedHandler(BluetoothLEAdvertisementWatcher watcher, BluetoothLEAdvertisementReceivedEventArgs eventArgs)
         {
+            // Windows generates such an advertisement 60 seconds after the last real one. The device is not available
+            // anymore then.
+            if (eventArgs.RawSignalStrengthInDBm == OutOfRangeSignalStrength)
+            {
+                return;
+            }
+
             var info = new PoweredUpBluetoothDeviceInfoWithMacAddress();
 
             if (eventArgs.Advertisement.ManufacturerData.Count > 0)
